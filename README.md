@@ -8,13 +8,13 @@ Self-contained, thread-safe cryptography and hashing extension for **Threaded Eu
 
 - Single self-contained native library (`lib/libeucrypto.so` / `lib/eucrypto.dll`) exporting only `eucrypto_*` symbols
 - Race-free `sodium_init()` (`pthread_once` / `InitOnceExecuteOnce`) and thread-local `eucrypto_last_error()` (Win32 `TlsAlloc`/`DllMain` on Windows)
-- **CSPRNG:** `crypto_random_bytes`, `crypto_random_hex`, `crypto_random_base64url`
-- **Password Hashing:** Argon2id (`CRYPTO_PW_INTERACTIVE`, `CRYPTO_PW_MODERATE`, `CRYPTO_PW_SENSITIVE`) with verify & needs_rehash
-- **Hashing & Streaming:** SHA-256, SHA-512, BLAKE2b (in-memory & 64 KB C streaming file hash)
-- **MAC & Constant-Time Compare:** HMAC-SHA256, HMAC-SHA512, `crypto_equals`
+- **CSPRNG:** `crypto_random_bytes`, `crypto_random_hex`, `crypto_random_base64url`, `crypto_salt` (16 bytes)
+- **Password Hashing & KDF:** Argon2id (`CRYPTO_PW_INTERACTIVE`, `CRYPTO_PW_MODERATE`, `CRYPTO_PW_SENSITIVE`) with verify, `needs_rehash`, and `crypto_derive_key`
+- **Hashing & Streaming:** SHA-256, SHA-512, BLAKE2b (in-memory & 64 KB C streaming file hash returning hex, optional BLAKE2b key)
+- **MAC & Constant-Time Compare:** HMAC-SHA256, HMAC-SHA512 (arbitrary-length keys via multipart API), `crypto_equals`
 - **AEAD:** XChaCha20-Poly1305 (`crypto_aead_keygen`, `crypto_encrypt`, `crypto_decrypt` with automatic 24-byte nonce)
 - **Digital Signatures:** Ed25519 detached signatures (`crypto_sign_keypair`, `crypto_sign`, `crypto_verify`)
-- **Encodings:** Hex, Base64, Base64URL
+- **Encodings:** Hex, Base64 (`ORIGINAL`), Base64URL (`URLSAFE_NO_PADDING`)
 
 ## Quick Start
 

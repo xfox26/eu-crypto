@@ -24,12 +24,20 @@ Before starting any phase, read `/home/doug/eu-ecosystem/`:
    - Use linker version script `c_src/eucrypto.map` (`-Wl,--version-script` + `-Wl,--exclude-libs,ALL`) on Linux and `__declspec(dllexport)` + `-static-libgcc` on Windows.
    - Linux `release.yml` MUST build all 4 Linux targets inside `debian:bookworm` and verify `readelf --version-info` <= `GLIBC_2.36`, `nm -D` (zero leaked `sodium_*`/`crypto_*`/`randombytes_*` symbols), and `objdump -p` (zero `libgcc`/`libwinpthread` DLL deps on Windows).
 4. **Windows Build & Paths:**
-   - Open files in `eucrypto_sha256_file` / `eucrypto_blake2b_file` via `_wfopen` (UTF-8 -> UTF-16) on Windows.
+   - Define `-DSODIUM_STATIC=1` when compiling `eucrypto.c`/`test_eucrypto.c` against static `libsodium.a` on Windows.
+   - Open files in `eucrypto_sha256_file` / `eucrypto_sha512_file` / `eucrypto_blake2b_file` via `_wfopen` (UTF-8 -> UTF-16) on Windows.
    - On GitHub `windows-latest`, run tests/demos with `eui.exe -batch </dev/null` (avoids MSYS2 UCRT vs `msvcrt` `eu.a` mismatch seen in `eu-image`).
-5. **Memory Hygiene & Docs:**
+5. **libsodium Safety Rules:**
+   - Use multipart `crypto_auth_hmacsha{256,512}_init/_update/_final` for HMAC (supports arbitrary-length keys, unlike one-shot 32/64B variants).
+   - Always pass `(const char *pw, size_t pw_len)` to `crypto_pwhash_str*()` / `crypto_pwhash()` (supports embedded `\0` bytes).
+   - Validate BLAKE2b `out_len` in `16..64`; return hex (or `""` on error) from all `*_file` hash functions (`sha256`, `sha512`, `blake2b` with optional `key=""`).
+   - Standardize Base64 as `ORIGINAL` (with `=`) and Base64URL as `URLSAFE_NO_PADDING` (RFC 4648 §5).
+   - `eucrypto_memcmp` returns `0` immediately on length mismatch; otherwise calls `sodium_memcmp`.
+   - Do **not** run `CRYPTO_PW_SENSITIVE` (1 GiB RAM) inside automated tests on WSL2 (~3.8 GiB) or sanitizer runners; test `INTERACTIVE` (and optionally 1 `MODERATE` case).
+6. **Memory Hygiene & Docs:**
    - Zero temporary key/password buffers in C with `sodium_memzero()` before returning. Document in `docs/ext/crypto/THREADING.md` that Euphoria sequences are immutable VM-heap values.
    - `docs/ext/crypto/` uses `{README.md, API.md, THREADING.md}` (rendered by `build_bundle_docs.py`). Put security guidance inside `THREADING.md` (Security & Threading Guide) so it is included in the offline Bundle HTML manual.
-6. **Modern Euphoria style:** call functions directly without dummy `{} = func(...)` discards; use `allocate_string(s)` + explicit `free(p)` in FFI wrappers.
+7. **Modern Euphoria style:** call functions directly without dummy `{} = func(...)` discards; use `allocate_string(s)` + explicit `free(p)` in FFI wrappers.
 
 ## Rules & Toolchain
 - Git identity: `Douglas Pereira <xfox26@gmail.com>`.
