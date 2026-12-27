@@ -1,0 +1,6 @@
+{
+    global:
+        eucrypto_*;
+    local:
+        *;
+};
