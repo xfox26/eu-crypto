@@ -1,0 +1,194 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  TEU_TAG: v4.2.0-threaded.10
+  TEU_LINUX_X64_ASSET: threaded-euphoria-4.2.0-linux-x64-6a50271.tar.gz
+  TEU_WIN_X64_ASSET: threaded-euphoria-4.2.0-windows-x64-6a50271.zip
+  LIBSODIUM_CACHE_VER: 1.0.23
+
+jobs:
+  linux-x64:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ca-certificates cmake ninja-build make curl tar gcc libc6-dev binutils
+
+      - name: Cache static libsodium (linux-x64)
+        uses: actions/cache@v4
+        with:
+          path: sodium-prefix/linux-x64
+          key: libsodium-ubuntu-v1-${{ env.LIBSODIUM_CACHE_VER }}-linux-x64-${{ hashFiles('scripts/build_libsodium.sh') }}
+
+      - name: Build static libsodium (linux-x64)
+        run: |
+          BUILD_JOBS=2 scripts/build_libsodium.sh linux-x64 build/sodium-work-linux-x64 sodium-prefix/linux-x64
+
+      - name: Build & test Release + symbol isolation
+        run: |
+          cmake -S c_src -B build/linux-x64 -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DEUCRYPTO_SODIUM_DIR="$PWD/sodium-prefix/linux-x64"
+          cmake --build build/linux-x64 -j2
+          ctest --test-dir build/linux-x64 --output-on-failure
+          echo "=== Shared library dependencies ==="
+          ldd build/linux-x64/libeucrypto.so
+          echo "=== Exported symbols check (must be eucrypto_* only) ==="
+          TOTAL=$(nm -D --defined-only build/linux-x64/libeucrypto.so | grep -c ' T ')
+          EUCRYPTO=$(nm -D --defined-only build/linux-x64/libeucrypto.so | grep ' T ' | grep -c ' eucrypto_')
+          echo "total=$TOTAL eucrypto=$EUCRYPTO"
+          test "$TOTAL" -eq "$EUCRYPTO"
+          if nm -D --defined-only build/linux-x64/libeucrypto.so | grep -qE " (sodium|crypto|randombytes)_"; then
+            echo "ERROR: leaked libsodium symbol in libeucrypto.so!"
+            exit 1
+          fi
+
+      - name: Build & test ASan + UBSan + LSan
+        run: |
+          cmake -S c_src -B build/linux-x64-asan -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DEUCRYPTO_ENABLE_ASAN=ON \
+            -DEUCRYPTO_SODIUM_DIR="$PWD/sodium-prefix/linux-x64"
+          cmake --build build/linux-x64-asan -j2
+          ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
+            ctest --test-dir build/linux-x64-asan --output-on-failure
+
+      - name: Build & test TSan
+        run: |
+          cmake -S c_src -B build/linux-x64-tsan -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DEUCRYPTO_ENABLE_TSAN=ON \
+            -DEUCRYPTO_SODIUM_DIR="$PWD/sodium-prefix/linux-x64"
+          cmake --build build/linux-x64-tsan -j2
+          TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1 \
+            setarch x86_64 -R ctest --test-dir build/linux-x64-tsan --output-on-failure
+
+      - name: Download Threaded Euphoria (Linux x64)
+        run: |
+          mkdir -p /tmp/teu
+          curl -fsSL "https://github.com/xfox26/threaded_euphoria/releases/download/${TEU_TAG}/${TEU_LINUX_X64_ASSET}" \
+            -o /tmp/teu.tar.gz
+          tar -xzf /tmp/teu.tar.gz -C /tmp/teu
+          EUI_PATH=$(find /tmp/teu -type f -name eui | head -n1)
+          EUA_PATH=$(find /tmp/teu -type f -name eu.a | head -n1)
+          TEU_ROOT=$(dirname "$(dirname "$EUI_PATH")")
+          echo "TEU_ROOT=$TEU_ROOT" >> "$GITHUB_ENV"
+          echo "TEU_EUA=$EUA_PATH" >> "$GITHUB_ENV"
+
+      - name: Run Euphoria tests & demos (eui & euc)
+        run: |
+          mkdir -p lib
+          cp -L build/linux-x64/libeucrypto.so lib/libeucrypto.so
+          EUI="$TEU_ROOT/bin/eui"
+          EUC="$TEU_ROOT/bin/euc"
+          for t in tests/t_crypto_core.e tests/t_crypto_aead_sign.e tests/t_crypto_threaded.e; do
+            echo "--- eui: $t ---"
+            "$EUI" -batch -i include -i "$TEU_ROOT/include" "$t" -all
+          done
+          for d in demo/ext/crypto/*.ex; do
+            echo "--- eui demo: $d ---"
+            "$EUI" -batch -i include -i "$TEU_ROOT/include" "$d"
+          done
+          for t in tests/t_crypto_core.e tests/t_crypto_aead_sign.e tests/t_crypto_threaded.e; do
+            echo "--- euc: $t ---"
+            OUT="build/$(basename "$t" .e)"
+            "$EUC" -batch -con -eudir "$TEU_ROOT" -i include -i "$TEU_ROOT/include" -lib "$TEU_EUA" -o "$OUT" "$t"
+            "./$OUT" -all
+          done
+
+  windows-x64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up MSYS2 MINGW64
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+            make
+            tar
+            curl
+            coreutils
+
+      - name: Cache static libsodium (windows-x64)
+        uses: actions/cache@v4
+        with:
+          path: sodium-prefix/windows-x64
+          key: libsodium-windows-v1-${{ env.LIBSODIUM_CACHE_VER }}-windows-x64-${{ hashFiles('scripts/build_libsodium.sh') }}
+
+      - name: Build static libsodium & Windows x64 DLL
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          CC=gcc BUILD_JOBS=2 scripts/build_libsodium.sh windows-x64 build/sodium-work-windows-x64 sodium-prefix/windows-x64
+          cmake -S c_src -B build/windows-x64 -G Ninja \
+            -DCMAKE_SYSTEM_NAME=Windows \
+            -DCMAKE_SYSTEM_PROCESSOR=x86_64 \
+            -DCMAKE_C_COMPILER=gcc \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DEUCRYPTO_SODIUM_DIR="$PWD/sodium-prefix/windows-x64"
+          cmake --build build/windows-x64 -j2
+          ctest --test-dir build/windows-x64 --output-on-failure
+          echo "=== DLL imports ==="
+          objdump -p build/windows-x64/eucrypto.dll | grep "DLL Name:"
+          if objdump -p build/windows-x64/eucrypto.dll | grep -Eqi "libgcc|libwinpthread|libssp|stdc\+\+"; then
+            echo "ERROR: eucrypto.dll must not depend on libgcc, libwinpthread, libssp, or libstdc++!"
+            exit 1
+          fi
+          echo "=== DLL exports check ==="
+          if objdump -p build/windows-x64/eucrypto.dll | awk '/\[Ordinal\/Name Pointer\] Table/,/^$/' | grep -qE " (sodium|crypto|randombytes)_"; then
+            echo "ERROR: leaked libsodium symbol in eucrypto.dll!"
+            exit 1
+          fi
+
+      - name: Download Threaded Euphoria (Windows x64)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\teu" | Out-Null
+          $zip = "$env:RUNNER_TEMP\teu.zip"
+          Invoke-WebRequest -Uri "https://github.com/xfox26/threaded_euphoria/releases/download/$env:TEU_TAG/$env:TEU_WIN_X64_ASSET" -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath "$env:RUNNER_TEMP\teu" -Force
+          $eui = Get-ChildItem -Path "$env:RUNNER_TEMP\teu" -Recurse -Filter "eui.exe" | Select-Object -First 1
+          $teuRoot = Split-Path (Split-Path $eui.FullName -Parent) -Parent
+          "TEU_ROOT=$teuRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Run Euphoria tests & demos (Windows eui.exe)
+        shell: bash
+        run: |
+          mkdir -p lib
+          cp build/windows-x64/eucrypto.dll lib/eucrypto.dll
+          EUI="$TEU_ROOT/bin/eui.exe"
+          for t in tests/t_crypto_core.e tests/t_crypto_aead_sign.e tests/t_crypto_threaded.e; do
+            echo "--- eui.exe: $t ---"
+            if ! "$EUI" -batch -eudir "$TEU_ROOT" -i include -i "$TEU_ROOT/include" "$t" -all </dev/null; then
+              echo "=== ex.err ==="
+              cat ex.err 2>/dev/null || echo "(no ex.err)"
+              exit 1
+            fi
+          done
+          for d in demo/ext/crypto/*.ex; do
+            echo "--- eui.exe demo: $d ---"
+            if ! "$EUI" -batch -eudir "$TEU_ROOT" -i include -i "$TEU_ROOT/include" "$d" </dev/null; then
+              echo "=== ex.err ==="
+              cat ex.err 2>/dev/null || echo "(no ex.err)"
+              exit 1
+            fi
+          done

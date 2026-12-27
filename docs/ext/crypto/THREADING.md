@@ -36,7 +36,7 @@ For password hashing (`crypto_password_hash` / `crypto_password_verify`), offloa
 2. **Embedded NUL bytes in passwords:**
    - Always handled safely: `crypto_password_hash()`, `crypto_password_verify()`, and `crypto_derive_key()` pass `(pw, pw_len)` explicitly to `libsodium`.
 3. **Argon2id memory limits:**
-   - `CRYPTO_PW_INTERACTIVE` (64 MiB), `CRYPTO_PW_MODERATE` (256 MiB), and `CRYPTO_PW_SENSITIVE` (1 GiB). Avoid running `CRYPTO_PW_SENSITIVE` on constrained devices, CI runners, or many workers simultaneously.
+   - `CRYPTO_PW_INTERACTIVE` (~64 MiB), `CRYPTO_PW_MODERATE` (~256 MiB), and `CRYPTO_PW_SENSITIVE` (~1 GiB). Avoid running `CRYPTO_PW_SENSITIVE` on constrained devices, CI runners, or many workers simultaneously.
 4. **AEAD nonce discipline:**
    - `crypto_encrypt()` automatically generates a fresh 24-byte random XChaCha20 nonce per call and prepends it to the output (`nonce (24B) || ciphertext || tag (16B)`). Never reuse or strip the nonce.
 5. **Base64 vs Base64URL:**
@@ -44,8 +44,20 @@ For password hashing (`crypto_password_hash` / `crypto_password_verify`), offloa
    - `crypto_base64url_encode/decode` strictly use `URLSAFE_NO_PADDING` (RFC 4648 §5, suitable for tokens/JWTs) and reject `=` padding.
 6. **Constant-time equality:**
    - `crypto_equals(a, b)` compares contents using `sodium_memcmp()` when lengths match. On length mismatch it returns `0` immediately (so compare fixed-length digests/MACs when hiding length matters).
+7. **Always check authentication results:**
+   - When calling `crypto_decrypt()`, verify `not atom(result)` before treating the return value as plaintext. On tampered ciphertext, wrong key, wrong nonce, or wrong AAD, `crypto_decrypt()` zeroes its internal output buffer and returns `-1`.
 
-## Platform Notes
+## Security Checklist
 
-- **Linux (`linux-x64`, `linux-x86`, `linux-arm64`, `linux-arm`):** release binaries are built in `debian:bookworm` (`GLIBC <= 2.36`) and export only `eucrypto_*` symbols (`c_src/eucrypto.map` + `-Wl,--exclude-libs,ALL`).
-- **Windows (`windows-x64`, `windows-x86`):** built with `-DSODIUM_STATIC=1` and `-static-libgcc`, zero `libgcc`/`libwinpthread`/`libssp` runtime DLL dependencies, and `_wfopen` UTF-8 file paths for `crypto_sha256_file`, `crypto_sha512_file`, and `crypto_blake2b_file`.
+- Use `crypto_aead_keygen()` (or `crypto_derive_key()` with a fresh `crypto_salt()`) to create encryption keys.
+- Pass context metadata (user ID, record ID, version) as `aad` in `crypto_encrypt()` / `crypto_decrypt()`.
+- Store password hashes returned by `crypto_password_hash()`, and upgrade transparently on login when `crypto_password_needs_rehash()` returns `1`.
+- Use `crypto_equals()` instead of `equal()` when comparing MACs, tokens, or signatures.
+- Prefer `crypto_random_base64url()` or `crypto_random_hex()` for session tokens and reset links — never `rand()`.
+
+## Platform Compatibility Matrix
+
+| Platform | Binary | Runtime Deps | File Paths | TLS Error Storage |
+| :--- | :--- | :--- | :--- | :--- |
+| `linux-x64`, `linux-x86`, `linux-arm64`, `linux-arm` | `lib/libeucrypto.so` | `libc.so.6` (`GLIBC <= 2.36`) | UTF-8 (`fopen`) | `_Thread_local` |
+| `windows-x64`, `windows-x86` | `lib/eucrypto.dll` | `ADVAPI32`, `KERNEL32`, `msvcrt` | UTF-8 → UTF-16 (`_wfopen`) | Win32 `TlsAlloc` / `DllMain` |
