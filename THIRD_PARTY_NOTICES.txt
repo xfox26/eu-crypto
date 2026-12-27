@@ -1,0 +1,8 @@
+eu-crypto — Third-Party Software Notices
+===========================================
+
+1. libsodium (The Sodium crypto library)
+   - Copyright (c) 2013-2026 Frank Denis <j at pureftpd dot org>
+   - Source: https://libsodium.org / https://github.com/jedisct1/libsodium
+   - License: ISC License.
+   - Redistributed statically inside libeucrypto.so / eucrypto.dll.
