@@ -15,14 +15,14 @@ All public functions in `include/ext/crypto/crypto.e` (`namespace crypto`) are *
 include std/thread.e
 include ext/crypto/crypto.e
 
-function hash_worker(object item, object ctx)
+function hash_worker(object item)
     return {item, crypto_sha256_hex(item)}
 end function
 
-atom pool = pool_create(4)
+sequence pool = pool_create(4)
 sequence items = {"alpha", "beta", "gamma", "delta"}
-sequence results = pool_map(pool, items, routine_id("hash_worker"), 0)
-pool_destroy(pool)
+sequence results = pool_map(pool, routine_id("hash_worker"), items)
+pool_shutdown(pool)
 ```
 
 For password hashing (`crypto_password_hash` / `crypto_password_verify`), offload work to a bounded `pool_create()` so Argon2id memory usage stays predictable (especially at `CRYPTO_PW_MODERATE` = 256 MiB or `CRYPTO_PW_SENSITIVE` = 1 GiB per concurrent call).
