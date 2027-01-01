@@ -15,14 +15,14 @@ if(NOT DEFINED EUCRYPTO_VERSION OR EUCRYPTO_VERSION STREQUAL "")
     if(EUCRYPTO_GIT_VERSION)
         string(REGEX REPLACE "^v" "" EUCRYPTO_VERSION "${EUCRYPTO_GIT_VERSION}")
     else()
-        set(EUCRYPTO_VERSION "0.1.0-dev")
+        set(EUCRYPTO_VERSION "0.1.1-dev")
     endif()
 endif()
 
 if(EUCRYPTO_VERSION MATCHES "^([0-9]+\\.[0-9]+\\.[0-9]+)")
     set(EUCRYPTO_SEMVER "${CMAKE_MATCH_1}")
 else()
-    set(EUCRYPTO_SEMVER "0.1.0")
+    set(EUCRYPTO_SEMVER "0.1.1")
 endif()
 
 project(eucrypto

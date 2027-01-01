@@ -17,7 +17,7 @@ puts(1, "=== eu-crypto Demo 03: AEAD & Ed25519 ===\n\n")
 -- 1) Authenticated encryption (XChaCha20-Poly1305 IETF)
 puts(1, "[1] XChaCha20-Poly1305 AEAD\n")
 sequence key = crypto_aead_keygen()
-sequence msg = "Confidential payload for Threaded Euphoria"
+sequence msg = "Confidential payload for Euphoria MT"
 sequence aad = "header:v1"
 
 sequence blob = crypto_encrypt(key, msg, aad)

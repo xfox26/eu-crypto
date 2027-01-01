@@ -1,6 +1,6 @@
 # eu-crypto
 
-Self-contained, thread-safe cryptography and hashing extension for **Threaded Euphoria**, built on statically linked **[libsodium](https://libsodium.org) 1.0.23** (ISC License).
+Self-contained, thread-safe cryptography and hashing extension for **Euphoria MT**, built on statically linked **[libsodium](https://libsodium.org) 1.0.23** (ISC License).
 
 ## Highlights
 
@@ -20,7 +20,7 @@ Self-contained, thread-safe cryptography and hashing extension for **Threaded Eu
 include ext/crypto/crypto.e
 
 sequence key  = crypto_aead_keygen()
-sequence blob = crypto_encrypt(key, "hello threaded euphoria", "header-v1")
+sequence blob = crypto_encrypt(key, "hello Euphoria MT", "header-v1")
 object   pt   = crypto_decrypt(key, blob, "header-v1")
 
 sequence digest = crypto_sha256_hex("hello")

@@ -4,7 +4,7 @@ Progressive, runnable examples demonstrating every major primitive in `ext/crypt
 
 ## Running the Demos
 
-Run any demo from the repository root (which provides `eu.cfg` with `-i include`) or from a **Threaded Euphoria Bundle** installation (zero-config):
+Run any demo from the repository root (which provides `eu.cfg` with `-i include`) or from a **Euphoria MT Bundle** installation (zero-config):
 
 ```bash
 eui demo/ext/crypto/01_hashing_and_files.ex

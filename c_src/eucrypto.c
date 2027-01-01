@@ -6,7 +6,7 @@
 #include <string.h>
 
 #ifndef EUCRYPTO_VERSION_STR
-#define EUCRYPTO_VERSION_STR "0.1.0-dev"
+#define EUCRYPTO_VERSION_STR "0.1.1-dev"
 #endif
 
 #if defined(_WIN32)

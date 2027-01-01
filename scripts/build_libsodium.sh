@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build static libsodium for one of the 6 canonical Threaded Euphoria targets:
+# Build static libsodium for one of the 6 canonical Euphoria MT targets:
 #   linux-x64, linux-x86, linux-arm64, linux-arm, windows-x64, windows-x86
 #
 # Usage:
